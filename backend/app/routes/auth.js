@@ -13,7 +13,7 @@ const SESSION_DAYS = 7;
 const SESSION_MAX_AGE_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 
 function parseCookies(cookieHeader = "") {
-    const cookies = {};
+    const cookies = Object.create(null);
 
     for (const pair of cookieHeader.split(";")) {
         const separatorIndex = pair.indexOf("=");
@@ -25,7 +25,16 @@ function parseCookies(cookieHeader = "") {
         const value = pair.slice(separatorIndex + 1).trim();
 
         if (key) {
-            cookies[key] = decodeURIComponent(value);
+            try {
+                cookies[key] = decodeURIComponent(value);
+            } catch (error) {
+                if (!(error instanceof URIError)) {
+                    throw error;
+                }
+
+                // Treat malformed cookie values as absent.
+                delete cookies[key];
+            }
         }
     }
 
