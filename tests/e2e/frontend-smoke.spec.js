@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { URL } = require("node:url");
 
 // Stable, copy-independent selectors for the redesigned frontend.
 test("home page exposes navigation", async ({ page }) => {
