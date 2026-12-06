@@ -59,6 +59,13 @@
         .model-source { background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px 13px; margin:12px 0; }
         .model-source strong { color:#1e40af; display:block; font-size:13px; }
         .model-source span { display:block; color:#475569; font-size:12px; margin-top:4px; }
+        .model-evaluation { border-top:1px solid var(--line); margin-top:17px; padding-top:13px; }
+        .model-evaluation h3 { color:var(--ink); font-size:14px; margin:0 0 10px; }
+        .model-evaluation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+        .model-evaluation-card { border:1px solid var(--line); border-radius:10px; padding:11px; background:#f8fafc; }
+        .model-evaluation-card span { display:block; color:var(--muted); font-size:12px; }
+        .model-evaluation-card strong { display:block; color:var(--ink); font-size:20px; margin-top:3px; }
+        .model-evaluation-note { color:var(--muted); font-size:12px; margin:9px 0 0; }
         .baseline-title { font-size:13px; font-weight:750; color:var(--ink); margin:16px 0 9px; }
         .footnote { border-top:1px solid var(--line); padding-top:15px; margin-top:22px; color:var(--muted); font-size:12px; }
         @media (max-width:900px) { .dashboard { grid-template-columns:1fr; } .prediction-panel { position:static; } }
@@ -336,7 +343,32 @@
                 if (result.missingContext?.length) {
                     context.textContent = `Unavailable next-game inputs: ${result.missingContext.join(", ")} (filled by the trained model).`;
                 }
-                predictionContainer.append(heading, modelSource, info, estimate, context, note);
+                predictionContainer.append(heading, modelSource, info, estimate);
+                if (modelVersion === "random-forest-points-v1.1.0") {
+                    const evaluation = document.createElement("section");
+                    evaluation.className = "model-evaluation";
+                    evaluation.dataset.testid = "prediction-model-evaluation";
+                    const evaluationHeading = document.createElement("h3");
+                    evaluationHeading.textContent = "Model evaluation";
+                    const evaluationGrid = document.createElement("div");
+                    evaluationGrid.className = "model-evaluation-grid";
+                    [["MAE", "5.770 points"], ["RMSE", "7.383 points"]].forEach(([label, value]) => {
+                        const card = document.createElement("div");
+                        card.className = "model-evaluation-card";
+                        const metricLabel = document.createElement("span");
+                        metricLabel.textContent = label;
+                        const metricValue = document.createElement("strong");
+                        metricValue.textContent = value;
+                        card.append(metricLabel, metricValue);
+                        evaluationGrid.appendChild(card);
+                    });
+                    const evaluationNote = document.createElement("p");
+                    evaluationNote.className = "model-evaluation-note";
+                    evaluationNote.textContent = "Saved evaluation results for Random Forest v1.1.0 on 1,002 historical test observations; not a confidence interval for this prediction.";
+                    evaluation.append(evaluationHeading, evaluationGrid, evaluationNote);
+                    predictionContainer.appendChild(evaluation);
+                }
+                predictionContainer.append(context, note);
             } catch {
                 if (String(playerSearch.dataset.playerId) === String(playerId)) {
                     predictionContainer.textContent = "Unable to load prediction.";
