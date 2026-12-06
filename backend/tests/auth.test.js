@@ -23,12 +23,20 @@ const express = require("express");
 const request = require("supertest");
 
 const pool = require("../app/db");
-const { router: authRouter } = require("../app/routes/auth");
+const { router: authRouter, requireAuth } = require("../app/routes/auth");
 const { errorHandler } = require("../app/middleware/errorHandler");
 
 const app = express();
 app.use(express.json());
 app.use(authRouter);
+
+app.get("/api/test/protected", requireAuth, (req, res) => {
+  res.json({
+    success: true,
+    username: req.user.username
+  });
+});
+
 app.use(errorHandler);
 
 const PREFIX = "sec02_auth_";
@@ -165,4 +173,137 @@ test("a session from login works for /me, and logout revokes it", async () => {
 
   const replay = await request(app).get("/api/auth/me").set("Cookie", cookie);
   assert.strictEqual(replay.status, 401);
+});
+
+// --- Sprint 6: negative-path session validation -------------------------
+
+test("a malformed session cookie returns 401 instead of 500", async () => {
+  const res = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", "nba_session=%ZZ");
+
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.success, false);
+  assert.strictEqual(res.body.message, "Not logged in.");
+});
+
+test("a request without a session cookie returns 401", async () => {
+  const res = await request(app)
+    .get("/api/auth/me");
+
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.success, false);
+  assert.strictEqual(res.body.message, "Not logged in.");
+});
+
+test("an invalid session token returns 401", async () => {
+  const res = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", "nba_session=invalid-test-token");
+
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.success, false);
+  assert.strictEqual(res.body.message, "Not logged in.");
+});
+
+test("an expired session token returns 401", async () => {
+  const login = await request(app)
+    .post("/api/auth/login")
+    .send({
+      identifier: MAIN_USER,
+      password: MAIN_PASSWORD
+    });
+
+  assert.strictEqual(login.status, 200);
+
+  const cookie = sessionCookie(login);
+  const rawToken = decodeURIComponent(
+    cookie.slice("nba_session=".length)
+  );
+
+  const tokenHash = require("crypto")
+    .createHash("sha256")
+    .update(rawToken)
+    .digest("hex");
+
+  const result = await pool.query(
+    `UPDATE user_sessions
+     SET expires_at = NOW() - INTERVAL '1 day'
+     WHERE token_hash = $1`,
+    [tokenHash]
+  );
+
+  assert.strictEqual(result.rowCount, 1);
+
+  const res = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", cookie);
+
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.success, false);
+  assert.strictEqual(res.body.message, "Not logged in.");
+});
+
+test("a malformed unrelated cookie does not invalidate a valid session", async () => {
+  const login = await request(app)
+    .post("/api/auth/login")
+    .send({
+      identifier: MAIN_USER,
+      password: MAIN_PASSWORD
+    });
+
+  assert.strictEqual(login.status, 200);
+
+  const cookie = sessionCookie(login);
+
+  const res = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", `unrelated_cookie=%ZZ; ${cookie}`);
+
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.success, true);
+  assert.strictEqual(res.body.user.username, MAIN_USER);
+});
+
+test("requireAuth rejects a malformed session cookie", async () => {
+  const res = await request(app)
+    .get("/api/test/protected")
+    .set("Cookie", "nba_session=%ZZ");
+
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.success, false);
+  assert.strictEqual(
+    res.body.message,
+    "You must be logged in to access this page."
+  );
+});
+
+test("logout clears the session cookie", async () => {
+  const login = await request(app)
+    .post("/api/auth/login")
+    .send({
+      identifier: MAIN_USER,
+      password: MAIN_PASSWORD
+    });
+
+  assert.strictEqual(login.status, 200);
+
+  const cookie = sessionCookie(login);
+
+  const logout = await request(app)
+    .post("/api/auth/logout")
+    .set("Cookie", cookie);
+
+  assert.strictEqual(logout.status, 200);
+  assert.strictEqual(logout.body.success, true);
+
+  const clearedCookie = sessionCookie(logout);
+
+  assert.strictEqual(clearedCookie, "nba_session=");
+
+  const header = logout.headers["set-cookie"].join("; ");
+
+  assert.ok(header.includes("Max-Age=0"));
+  assert.ok(header.includes("HttpOnly"));
+  assert.ok(header.includes("SameSite=Lax"));
 });
