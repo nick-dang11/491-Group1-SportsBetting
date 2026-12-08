@@ -128,6 +128,7 @@ def search_players(search_term):
 def get_games_for_review(player_id, review=DEFAULT_REVIEW, season=DEFAULT_SEASON):
     """Return games and averages for a 5-game, 10-game, or full-season review."""
     import pandas as pd
+    
     from data.collection.nba_game_logs import fetch_player_game_log
     review = str(review).lower()
 
