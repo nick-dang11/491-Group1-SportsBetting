@@ -1,0 +1,144 @@
+/* Model performance dashboard cards */
+.performance-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 24px;
+    margin: 24px 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+/* Section headings */
+.performance-card h2 {
+    color: #162238;
+    margin-top: 0;
+    margin-bottom: 16px;
+}
+
+/* Approved model */
+#approved-model {
+    color: #2563eb;
+    font-size: 20px;
+    font-weight: bold;
+    overflow-wrap: anywhere;
+}
+
+/* Status message */
+#status-message {
+    color: #64748b;
+    font-size: 14px;
+    margin: 16px 0;
+}
+
+/* Evaluation metrics table */
+.table-container {
+    overflow-x: auto;
+}
+
+.performance-card table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.performance-card th,
+.performance-card td {
+    padding: 14px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.performance-card th {
+    background-color: #f1f5f9;
+    color: #334155;
+}
+
+.performance-card tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+/* Individual model chart groups */
+.chart-group {
+    margin: 24px 0;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.chart-group strong {
+    color: #162238;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.chart-group p {
+    font-size: 14px;
+    margin: 12px 0 6px;
+    color: #475569;
+}
+
+/* Background of each chart bar */
+.chart-track {
+    width: 100%;
+    height: 24px;
+    background-color: #e2e8f0;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+/* Chart bars */
+.chart-bar {
+    height: 100%;
+    border-radius: 6px;
+    transition: width 0.4s ease;
+}
+
+/* MAE - Blue */
+.metric-mae {
+    background-color: #2563eb;
+}
+
+/* RMSE - Orange */
+.metric-rmse {
+    background-color: #f59e0b;
+}
+
+/* R-squared - Green */
+.metric-r2 {
+    background-color: #16a34a;
+}
+
+/* Sample size - Purple */
+.metric-n {
+    background-color: #7c3aed;
+}
+
+/* Negative metric values */
+.chart-bar.negative-value {
+    background-color: #dc2626;
+}
+
+/* Mobile responsiveness */
+@media (max-width: 600px) {
+    .performance-card {
+        padding: 16px;
+    }
+
+    .performance-card th,
+    .performance-card td {
+        padding: 10px;
+        font-size: 13px;
+    }
+
+    .chart-track {
+        height: 20px;
+    }
+}
+    /* Model comparison disclaimer */
+    .comparison-note {
+    background-color: #fff7ed;
+    border-left: 4px solid #f59e0b;
+    padding: 12px;
+    border-radius: 6px;
+    color: #92400e;
+    font-size: 14px;
+}
+
