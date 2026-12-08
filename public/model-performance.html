@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Model Performance | NBA Player Analytics</title>
+
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/model-performance.css">
+</head>
+
+<body>
+
+    <header>
+        <div class="header-inner">
+
+            <div class="brand">
+                NBA <span>/</span> Player Analytics
+            </div>
+
+            <a href="/" class="back-link">
+                Back to Home
+            </a>
+
+        </div>
+    </header>
+
+    <main>
+
+        <!-- Page introduction -->
+        <section class="hero">
+
+            <p class="eyebrow">Machine Learning Analytics</p>
+
+            <h1>Model Performance</h1>
+
+            <p class="subtitle">
+                Explore historical prediction accuracy and
+                compare machine learning evaluation metrics.
+            </p>
+
+        </section>
+
+        <!-- Approved model -->
+        <section class="performance-card">
+
+            <h2>Approved Model</h2>
+
+            <p id="approved-model">Loading...</p>
+
+        </section>
+
+        <!-- Loading and error messages -->
+        <p id="status-message" role="status">
+            Loading model performance data...
+        </p>
+
+        <!-- Model evaluation table -->
+        <section class="performance-card">
+
+            <h2>Model Evaluation Metrics</h2>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Model Version</th>
+                            <th>Status</th>
+                            <th>MAE</th>
+                            <th>RMSE</th>
+                            <th>R²</th>
+                            <th>Test Samples</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="metrics-table"></tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+        <!-- Prediction error visualization -->
+        <!-- Prediction error visualization -->
+<section class="performance-card">
+
+    <h2>Prediction Error Comparison</h2>
+
+    <p>
+        Lower MAE and RMSE values indicate smaller
+        historical prediction errors.
+    </p>
+
+    <!-- Model comparison disclaimer -->
+    <p class="comparison-note">
+        Models were evaluated using different sample sizes
+        and may have used different datasets.
+        Direct comparisons should be interpreted with caution.
+    </p>
+
+    <div id="error-chart"></div>
+
+</section>
+
+        <!-- R-squared visualization -->
+        <section class="performance-card">
+
+            <h2>R² Model Comparison</h2>
+
+            <p>
+                R² measures how much variation in player
+                scoring is explained by the model.
+            </p>
+
+            <div id="r2-chart"></div>
+
+        </section>
+
+        <!-- Evaluation sample sizes -->
+        <section class="performance-card">
+
+            <h2>Evaluation Sample Size</h2>
+
+            <div id="sample-chart"></div>
+
+        </section>
+
+        <!-- Metric explanations -->
+        <section class="performance-card">
+
+            <h2>Understanding the Metrics</h2>
+
+            <p>
+                <strong>MAE:</strong>
+                Average absolute difference between actual
+                and predicted points.
+            </p>
+
+            <p>
+                <strong>RMSE:</strong>
+                Measures prediction errors while penalizing
+                larger errors more heavily.
+            </p>
+
+            <p>
+                <strong>R²:</strong>
+                Measures model performance relative to
+                predicting the mean of the observed values.
+            </p>
+
+        </section>
+
+        <p class="footer-note">
+            Historical player-point prediction accuracy does not
+            guarantee future performance, team wins, or betting outcomes.
+        </p>
+
+    </main>
+
+    <script defer src="/model-performance.js"></script>
+
+</body>
+
+</html>
+
+/* Model comparison disclaimer */
+.comparison-note {
+    background-color: #fff7ed;
+    border-left: 4px solid #f59e0b;
+    padding: 12px;
+    border-radius: 6px;
+    color: #92400e;
+    font-size: 14px;
+}
