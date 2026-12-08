@@ -1,19 +1,88 @@
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import pandas as pd
-
 from data.collection import espn as players
-from data.collection.nba_game_logs import fetch_player_game_log
 
 DEFAULT_SEASON = "2025-26"
 MAX_SEARCH_RESULTS = 10
 DEFAULT_REVIEW = "5"
 VALID_REVIEWS = {"5", "10", "season"}
 
+CACHE_FILE = (
+    Path(__file__).resolve().parents[1]
+    / ".cache"
+    / "espn_player_roster.json"
+)
+CACHE_TTL_SECONDS = 24 * 60 * 60
+def valid_player_roster(roster):
+    """Check that the cached roster has the expected structure."""
+    return (
+        isinstance(roster, list)
+        and len(roster) > 0
+        and all(
+            isinstance(player, dict)
+            and "id" in player
+            and isinstance(player.get("full_name"), str)
+            and isinstance(player.get("is_active"), bool)
+            for player in roster
+        )
+    )
+def get_cached_players():
+    """Use a saved ESPN roster when available and not expired."""
+
+    # STEP 1: Try the saved roster.
+    try:
+        if CACHE_FILE.is_file():
+            cache_age = time.time() - CACHE_FILE.stat().st_mtime
+
+            if 0 <= cache_age < CACHE_TTL_SECONDS:
+                with CACHE_FILE.open("r", encoding="utf-8") as file:
+                    cached_roster = json.load(file)
+
+                if valid_player_roster(cached_roster):
+                    return cached_roster
+
+    except (OSError, ValueError):
+        # Missing, unreadable, or corrupt cache: fetch fresh data.
+        pass
+
+    # STEP 2: Fetch ESPN data when the cache is unavailable.
+    roster = players.get_players()
+
+    # STEP 3: Save the complete roster for future searches.
+    if valid_player_roster(roster):
+        temporary_file = CACHE_FILE.with_name(
+            f"{CACHE_FILE.name}.{os.getpid()}.tmp"
+        )
+
+        try:
+            CACHE_FILE.parent.mkdir(
+                parents=True,
+                exist_ok=True
+            )
+
+            with temporary_file.open("w", encoding="utf-8") as file:
+                json.dump(roster, file)
+
+            # Replace atomically to avoid a partially written cache.
+            os.replace(temporary_file, CACHE_FILE)
+
+        except OSError:
+            # A cache-writing error must not break player searching.
+            pass
+
+        finally:
+            try:
+                temporary_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    return roster
 
 def search_players(search_term):
     """Return up to 10 NBA players whose names match the search term."""
@@ -24,7 +93,7 @@ def search_players(search_term):
 
     matches = []
 
-    for player in players.get_players():
+    for player in get_cached_players():
         full_name = player["full_name"]
         lower_name = full_name.lower()
 
@@ -58,6 +127,8 @@ def search_players(search_term):
 
 def get_games_for_review(player_id, review=DEFAULT_REVIEW, season=DEFAULT_SEASON):
     """Return games and averages for a 5-game, 10-game, or full-season review."""
+    import pandas as pd
+    from data.collection.nba_game_logs import fetch_player_game_log
     review = str(review).lower()
 
     if review not in VALID_REVIEWS:
@@ -174,7 +245,7 @@ def main():
                 })
                 return
 
-            player = players.find_player_by_id(player_id)
+            player = next((p for p in get_cached_players() if int(p["id"]) == player_id), None)
 
             if player is None:
                 print_json({

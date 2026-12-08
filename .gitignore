@@ -35,5 +35,7 @@ data/modeling/**
 !data/processing/
 !data/processing/** 
 
+# Local ESPN player directory cache
+.cache/
 
 python-dotenv

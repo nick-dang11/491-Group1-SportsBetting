@@ -135,6 +135,9 @@
         let statsController;
         let searchVersion = 0;
         const historyCache = new Map();
+        const searchCache = new Map();
+        const SEARCH_CACHE_LIMIT = 3;
+        const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
         const nbaUnavailableMessage = "Unable to retrieve NBA data right now. Please try again later.";
 
 
@@ -170,7 +173,70 @@
             });
         });
 
+        
+        function getCachedSearch(query) {
+            const key = query.trim().toLowerCase().replace(/\s+/g, " ");
+            const cached = searchCache.get(key);
+            if (!cached) {
+                return null;
+            }
+            // Remove expired results.
+            if (Date.now() - cached.savedAt >= SEARCH_CACHE_TTL_MS) {
+                searchCache.delete(key);
+                return null;
+            }
 
+            // Mark this search as recently used.
+            searchCache.delete(key);
+            searchCache.set(key, cached);
+            return cached.players;
+        }
+
+        function saveCachedSearch(query, players) {
+            const key = query.trim().toLowerCase().replace(/\s+/g, " ");
+            // Replace an existing entry so it becomes most recent.
+            searchCache.delete(key);
+            searchCache.set(key, {
+            players: players,
+            savedAt: Date.now()
+            });
+            // Keep no more than three searches.
+            if (searchCache.size > SEARCH_CACHE_LIMIT) {
+                const oldestKey = searchCache.keys().next().value;
+                searchCache.delete(oldestKey);
+            }
+        }
+
+        function displaySearchResults(activePlayers) {
+            playerSuggestions.replaceChildren();
+            if (activePlayers.length === 0) {
+                playerSuggestions.textContent =
+                "No matching players found.";
+                status.textContent = "No matching players found.";
+                return;
+            }
+            status.textContent =
+            `Found ${activePlayers.length} matching ` +
+            `player${activePlayers.length === 1 ? "" : "s"}. ` +
+            "Select one.";
+            activePlayers.forEach(player => {
+            const suggestion = document.createElement("div");
+            suggestion.className = "player-suggestion";
+            suggestion.textContent =
+                player.name +
+                (player.is_active ? "" : " (inactive)");
+            suggestion.addEventListener("click", () => {
+                playerSearch.value = player.name;
+                playerSearch.dataset.playerId = player.id;
+                playerSuggestions.replaceChildren();
+                loadPlayerStats(player.id, player.name);
+                loadPlayerPrediction(player.id);
+            });
+            playerSuggestions.appendChild(suggestion);
+            });
+        }
+
+        
         function getSelectedReview() {
             const selected =
                 document.querySelector('input[name="reviewType"]:checked');
@@ -180,14 +246,24 @@
 
 
         
+        
         async function searchPlayers() {
             const query = playerSearch.value.trim();
             playerSuggestions.replaceChildren();
-            if (query.length < 2) { return; }
+            if (query.length < 2) {
+                return;
+            }
+            // NEW: Check the frontend cache before calling the API.
+            const cachedPlayers = getCachedSearch(query);
+            if (cachedPlayers !== null) {
+                status.classList.remove("searching");
+                displaySearchResults(cachedPlayers);
+                return;
+            }
+            // No cached result: perform the original backend search.
             const version = searchVersion;
             const controller = new AbortController();
             searchController = controller;
-            // NEW: Show loading feedback while searching.
             status.classList.add("searching");
             status.textContent = "Searching for players...";
             try {
@@ -195,77 +271,49 @@
                     "/search-players?q=" + encodeURIComponent(query),
                     { signal: controller.signal }
                 );
-
                 if (!response.ok) {
                     throw new Error(`Search failed: ${response.status}`);
                 }
-            const data = await response.json();
-            // Ignore results from an outdated search.
-            if (
-                version !== searchVersion ||
-                playerSearch.value.trim() !== query
-            ) {
-                return;
-            }
-            if (!data.success) {
-                playerSuggestions.textContent =
-                    nbaUnavailableMessage;
-                status.textContent = nbaUnavailableMessage;
-                return;
-            }
-            const activePlayers = (
-                Array.isArray(data.data) ? data.data : []
-            ).filter(player => player.is_active === true);
-
-            if (activePlayers.length === 0) {
-                playerSuggestions.textContent =
-                    "No matching players found.";
-                status.textContent = "No matching players found.";
-                return;
-            }
-            // NEW: Show how many players were found.
-            status.textContent =
-                `Found ${activePlayers.length} matching ` +
-                `player${activePlayers.length === 1 ? "" : "s"}. ` +
-                "Select one.";
-            activePlayers.forEach(player => {
-                    const suggestion = document.createElement("div");
-                suggestion.className = "player-suggestion";
-                suggestion.textContent =
-                    player.name +
-                    (player.is_active ? "" : " (inactive)");
-                suggestion.addEventListener("click", () => {
-                    playerSearch.value = player.name;
-                    playerSearch.dataset.playerId = player.id;
-                    playerSuggestions.replaceChildren();
-                    loadPlayerStats(player.id, player.name);
-                    loadPlayerPrediction(player.id);
-                });
-                playerSuggestions.appendChild(suggestion);
-            });
+                const data = await response.json();
+                // Ignore outdated search responses.
+                if (
+                    version !== searchVersion ||
+                    playerSearch.value.trim() !== query
+                ) {
+                    return;
+                }
+                if (!data.success) {
+                    playerSuggestions.textContent =
+                        nbaUnavailableMessage;
+                    status.textContent = nbaUnavailableMessage;
+                    return;
+                }
+                const activePlayers = (
+                    Array.isArray(data.data) ? data.data : []
+                ).filter(player => player.is_active === true);
+                // NEW: Save successful results for future searches.
+                // Empty successful results are also cached.
+                saveCachedSearch(query, activePlayers);
+                displaySearchResults(activePlayers);
             } catch (error) {
                 if (
                     error.name === "AbortError" ||
                     version !== searchVersion
                 ) {
-                return;
+                    return;
                 }
-            console.error("Player search error:", error);
-            playerSuggestions.textContent =
-                nbaUnavailableMessage;
-            status.textContent = nbaUnavailableMessage;
+                console.error("Player search error:", error);
+                playerSuggestions.textContent = nbaUnavailableMessage;
+                status.textContent = nbaUnavailableMessage;
             } finally {
-                // NEW: Hide the spinner when this search finishes.
+                if (searchController === controller) {
+                    searchController = null;
+                }
                 if (version === searchVersion) {
                     status.classList.remove("searching");
-                    if (searchController === controller) {
-                    searchController = null;
-                    }
                 }
             }
         }
-
-
 
         async function loadPlayerStats(playerId, playerName) {
             const review = getSelectedReview();
