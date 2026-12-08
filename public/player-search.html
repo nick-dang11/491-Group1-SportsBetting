@@ -32,6 +32,9 @@
         .review-option:has(input:checked) { border-color:#93b4fb; background:#eff6ff; color:#1d4ed8; font-weight:700; }
         .review-option input { accent-color:var(--blue); }
         #status { min-height:22px; color:var(--muted); margin:0 0 15px; font-size:13px; }
+        #status.searching::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 2px solid #cbd5e1; border-top-color: var(--blue); border-radius: 50%; vertical-align: -3px; animation: search-spin 0.8s linear infinite; }
+        @keyframes search-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { #status.searching::before { animation: none; } }
         .dashboard { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr); gap:20px; align-items:start; }
         .panel { background:#fff; border:1px solid var(--line); border-radius:15px; box-shadow:0 4px 22px #15223b09; padding:23px; min-width:0; }
         .panel-heading { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:15px; }
@@ -59,6 +62,13 @@
         .model-source { background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:12px 13px; margin:12px 0; }
         .model-source strong { color:#1e40af; display:block; font-size:13px; }
         .model-source span { display:block; color:#475569; font-size:12px; margin-top:4px; }
+        .model-evaluation { border-top:1px solid var(--line); margin-top:17px; padding-top:13px; }
+        .model-evaluation h3 { color:var(--ink); font-size:14px; margin:0 0 10px; }
+        .model-evaluation-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+        .model-evaluation-card { border:1px solid var(--line); border-radius:10px; padding:11px; background:#f8fafc; }
+        .model-evaluation-card span { display:block; color:var(--muted); font-size:12px; }
+        .model-evaluation-card strong { display:block; color:var(--ink); font-size:20px; margin-top:3px; }
+        .model-evaluation-note { color:var(--muted); font-size:12px; margin:9px 0 0; }
         .baseline-title { font-size:13px; font-weight:750; color:var(--ink); margin:16px 0 9px; }
         .footnote { border-top:1px solid var(--line); padding-top:15px; margin-top:22px; color:var(--muted); font-size:12px; }
         @media (max-width:900px) { .dashboard { grid-template-columns:1fr; } .prediction-panel { position:static; } }
@@ -133,6 +143,8 @@
             searchVersion += 1;
             if (searchController) searchController.abort();
             if (statsController) statsController.abort();
+            playerSuggestions.replaceChildren();
+            status.classList.remove("searching");
 
             // A new typed value means the old selected player is no longer valid.
             delete playerSearch.dataset.playerId;
@@ -167,71 +179,92 @@
         }
 
 
+        
         async function searchPlayers() {
             const query = playerSearch.value.trim();
-
-            playerSuggestions.innerHTML = "";
-
-            if (query.length < 2) {
-                return;
-            }
-
+            playerSuggestions.replaceChildren();
+            if (query.length < 2) { return; }
             const version = searchVersion;
-            searchController = new AbortController();
+            const controller = new AbortController();
+            searchController = controller;
+            // NEW: Show loading feedback while searching.
+            status.classList.add("searching");
+            status.textContent = "Searching for players...";
             try {
                 const response = await fetch(
                     "/search-players?q=" + encodeURIComponent(query),
-                    { signal: searchController.signal }
+                    { signal: controller.signal }
                 );
-                const data = await response.json();
-                if (version !== searchVersion || playerSearch.value.trim() !== query) return;
 
-                if (!data.success) {
-                    playerSuggestions.textContent =
-                        nbaUnavailableMessage;
-                    return;
+                if (!response.ok) {
+                    throw new Error(`Search failed: ${response.status}`);
                 }
-
-                const activePlayers = (Array.isArray(data.data) ? data.data : [])
-                    .filter(player => player.is_active === true);
-
-                if (activePlayers.length === 0) {
-                    playerSuggestions.textContent =
-                        "No matching players found.";
-                    return;
-                }
-
-                activePlayers.forEach(player => {
-                    const suggestion =
-                        document.createElement("div");
-
-                    suggestion.className =
-                        "player-suggestion";
-
-                    suggestion.textContent =
-                        player.name +
-                        (player.is_active ? "" : " (inactive)");
-
-                    suggestion.addEventListener("click", () => {
-                        playerSearch.value = player.name;
-                        playerSearch.dataset.playerId = player.id;
-                        playerSuggestions.innerHTML = "";
-
-                        loadPlayerStats(player.id, player.name);
-                        loadPlayerPrediction(player.id);
-                    });
-
-                    playerSuggestions.appendChild(suggestion);
-                });
-
-            } catch (error) {
-                if (error.name === "AbortError" || version !== searchVersion) return;
-                console.error("Player search error:", error);
-
+            const data = await response.json();
+            // Ignore results from an outdated search.
+            if (
+                version !== searchVersion ||
+                playerSearch.value.trim() !== query
+            ) {
+                return;
+            }
+            if (!data.success) {
                 playerSuggestions.textContent =
                     nbaUnavailableMessage;
+                status.textContent = nbaUnavailableMessage;
+                return;
+            }
+            const activePlayers = (
+                Array.isArray(data.data) ? data.data : []
+            ).filter(player => player.is_active === true);
+
+            if (activePlayers.length === 0) {
+                playerSuggestions.textContent =
+                    "No matching players found.";
+                status.textContent = "No matching players found.";
+                return;
+            }
+            // NEW: Show how many players were found.
+            status.textContent =
+                `Found ${activePlayers.length} matching ` +
+                `player${activePlayers.length === 1 ? "" : "s"}. ` +
+                "Select one.";
+            activePlayers.forEach(player => {
+                    const suggestion = document.createElement("div");
+                suggestion.className = "player-suggestion";
+                suggestion.textContent =
+                    player.name +
+                    (player.is_active ? "" : " (inactive)");
+                suggestion.addEventListener("click", () => {
+                    playerSearch.value = player.name;
+                    playerSearch.dataset.playerId = player.id;
+                    playerSuggestions.replaceChildren();
+                    loadPlayerStats(player.id, player.name);
+                    loadPlayerPrediction(player.id);
+                });
+                playerSuggestions.appendChild(suggestion);
+            });
+            } catch (error) {
+                if (
+                    error.name === "AbortError" ||
+                    version !== searchVersion
+                ) {
+                return;
+                }
+            console.error("Player search error:", error);
+            playerSuggestions.textContent =
+                nbaUnavailableMessage;
+            status.textContent = nbaUnavailableMessage;
+            } finally {
+                // NEW: Hide the spinner when this search finishes.
+                if (version === searchVersion) {
+                    status.classList.remove("searching");
+                    if (searchController === controller) {
+                    searchController = null;
+                    }
+                }
             }
         }
+
 
 
         async function loadPlayerStats(playerId, playerName) {
@@ -336,7 +369,32 @@
                 if (result.missingContext?.length) {
                     context.textContent = `Unavailable next-game inputs: ${result.missingContext.join(", ")} (filled by the trained model).`;
                 }
-                predictionContainer.append(heading, modelSource, info, estimate, context, note);
+                predictionContainer.append(heading, modelSource, info, estimate);
+                if (modelVersion === "random-forest-points-v1.1.0") {
+                    const evaluation = document.createElement("section");
+                    evaluation.className = "model-evaluation";
+                    evaluation.dataset.testid = "prediction-model-evaluation";
+                    const evaluationHeading = document.createElement("h3");
+                    evaluationHeading.textContent = "Model evaluation";
+                    const evaluationGrid = document.createElement("div");
+                    evaluationGrid.className = "model-evaluation-grid";
+                    [["MAE", "5.770 points"], ["RMSE", "7.383 points"]].forEach(([label, value]) => {
+                        const card = document.createElement("div");
+                        card.className = "model-evaluation-card";
+                        const metricLabel = document.createElement("span");
+                        metricLabel.textContent = label;
+                        const metricValue = document.createElement("strong");
+                        metricValue.textContent = value;
+                        card.append(metricLabel, metricValue);
+                        evaluationGrid.appendChild(card);
+                    });
+                    const evaluationNote = document.createElement("p");
+                    evaluationNote.className = "model-evaluation-note";
+                    evaluationNote.textContent = "Saved evaluation results for Random Forest v1.1.0 on 1,002 historical test observations; not a confidence interval for this prediction.";
+                    evaluation.append(evaluationHeading, evaluationGrid, evaluationNote);
+                    predictionContainer.appendChild(evaluation);
+                }
+                predictionContainer.append(context, note);
             } catch {
                 if (String(playerSearch.dataset.playerId) === String(playerId)) {
                     predictionContainer.textContent = "Unable to load prediction.";
